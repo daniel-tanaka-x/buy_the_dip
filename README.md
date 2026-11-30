@@ -1,127 +1,125 @@
-# Buy The Dip
+# Buy The Dip（恐怖強欲指数 通知Bot）
 
-恐怖・強欲指数に基づいた暗号通貨の自動取引ツール
+『恐怖に負けるな、買え』（Daniel Tanaka）の実践編で使うプログラムです。
+
+恐怖強欲指数（Fear & Greed Index）とビットコイン価格を毎日チェックして、
+
+- FGIが閾値（初期設定 10）以下になったら「買い場のサイン」
+- `my_buys.csv` に記録した購入価格の 3倍で「半分を売却する目安」、4倍で「残りを売却する目安」
+
+をスマホ（ntfy）や Discord に通知します。
+
+**取引所のAPIキーは不要で、売買は一切しません。** 売買の判断と操作は、通知を見たご自身で行ってください。
 
 ## 実行環境
 
-Python 3.13.1で実行
+Python 3.9 以上（Mac / Linux）
 
-## セットアップ手順
+## セットアップ
 
 リポジトリをクローンします：
 ```bash
 git clone https://github.com/daniel-tanaka-x/buy_the_dip.git
-```
-
-プロジェクトディレクトリに移動します：
-```bash
 cd buy_the_dip
 ```
 
-仮想環境を作成します：
+仮想環境を作って有効化します：
 ```bash
 python3 -m venv venv
-```
-
-仮想環境を有効化します：
-```bash
 source venv/bin/activate
 ```
 
-pipをアップグレードします：
+ライブラリをインストールします（requests だけです）：
 ```bash
 pip install --upgrade pip
+pip install requests
 ```
 
-必要なパッケージをインストールします：
+## 通知先の設定
+
+### ntfy（おすすめ・登録不要）
+
+1. スマホに ntfy アプリ（iPhone / Android）をインストールします。
+2. アプリの「＋」からトピック名を登録します。トピック名を知っている人は誰でも通知を読めるので、推測されにくい名前にしてください（例：`fear-btc-7k2q9x`）。使える文字は英数字・ハイフン・アンダースコアです。
+3. 同じトピック名を環境変数に設定します：
 ```bash
-pip install -r requirements.txt
+echo 'export NTFY_TOPIC="あなたのトピック名"' >> ~/.zshrc
+source ~/.zshrc
+echo $NTFY_TOPIC
 ```
 
-## API設定
+### Discord（任意）
 
-CoincheckのAPIキーとシークレットを環境変数に設定します：
+Discord のチャンネル設定 →「連携サービス」→「ウェブフック」で Webhook URL を作り、環境変数に設定します：
 ```bash
-echo 'export COINCHECK_API_KEY="Your API Key"' >> ~/.zshrc
-```
-
-```bash
-echo 'export COINCHECK_API_SECRET="Your API Secret"' >> ~/.zshrc
-```
-
-設定を反映させます：
-```bash
+echo 'export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-APIキーが正しく設定されているか確認します：
+ntfy と Discord は両方設定すると、両方に届きます。
+
+## 使い方
+
+テスト通知を送ります：
 ```bash
-echo $COINCHECK_API_KEY
+python3 notify.py --test
 ```
 
-APIシークレットが正しく設定されているか確認します：
+チェックを実行します：
 ```bash
-echo $COINCHECK_API_SECRET
+python3 notify.py
 ```
 
-## 使用方法
+条件を満たした日だけ通知が届きます。満たさない日は「今日は通知することはありません」と表示されるだけです。
 
-恐怖・強欲指数を取得します：
+## 購入記録（コマンドで記録できます）
+
+通知を見てビットコインを買ったら、次のコマンドで記録します。ファイルを直接編集する必要はありません。
+
 ```bash
-python3 fetch_fgi.py
+python3 notify.py --buy            # 今の価格と今日の日付で記録
+python3 notify.py --buy 15000000   # 実際に買った価格（1BTCあたりの円）で記録
+python3 notify.py --list           # 記録の一覧と番号を表示
+python3 notify.py --half 1         # 1番の記録を「半分売却済み」にする
+python3 notify.py --sold 1         # 1番の記録を「売却済み」にする（通知が止まる）
 ```
 
-Coincheckの残高を確認します：
+記録は `my_buys.csv` に保存されます。保有中の分は購入価格の3倍・4倍で、半分売却済みの分は4倍で通知が届きます。記録しなくても、買い場のサインは届きます。
+
+## 設定の変更
+
+`notify.py` の冒頭で変更できます。
+
+| 項目 | 初期値 | 意味 |
+|---|---|---|
+| `FEAR_THRESHOLD` | 10 | この値以下で買い場のサイン |
+| `HISTORY_DAYS` | 7 | 恐怖の連続日数を数える日数 |
+| `SELL_HALF_MULTIPLE` | 3.0 | 半分売却の目安（購入価格の倍率） |
+| `SELL_FULL_MULTIPLE` | 4.0 | 残りを売却する目安 |
+
+## 自動実行（cron）
+
 ```bash
-python3 fetch_cc_balance.py
-```
-
-成行買い注文を出します：
-```bash
-python3 place_market_buy_order.py
-```
-
-メインの自動取引プログラムを実行します：
-```bash
-python3 main.py
-```
-
-## ログと取引履歴
-
-エラーログを確認します：
-```bash
-cat error.log
-```
-
-取引履歴を確認します：
-```bash
-cat trades.csv
-```
-
-## 自動実行の設定
-
-### Cronジョブの設定
-
-Cronジョブを設定します：
-```bash
+whoami
 crontab -e
 ```
 
-以下のテキストデータをコピーペーストして、毎日午後3時にスクリプトを自動実行します：
-```bash
-0 15 * * * cd /Users/daniel-tanaka-x/buy_the_dip && /Users/daniel-tanaka-x/buy_the_dip/venv/bin/python3 main.py >> /Users/daniel-tanaka-x/buy_the_dip/logs/main.log 2>&1
+以下を追加します（`ユーザー名` と `あなたのトピック名` を書き換え）。cron は `~/.zshrc` を読み込まないので、トピック名をこの行に直接書きます。
+
 ```
-ただしユーザー名は自分のPCのユーザー名に書き換える必要があります。
-
-cronを保存するためには、:wq を入力したあとにEnterキーを押します。
-
-```bash
-:wq 
+0 15 * * * cd /Users/ユーザー名/buy_the_dip && NTFY_TOPIC="あなたのトピック名" /Users/ユーザー名/buy_the_dip/venv/bin/python3 notify.py >> /Users/ユーザー名/buy_the_dip/notify.log 2>&1
 ```
 
-## スクリプト説明
+## 使っているデータ
 
-- [`fetch_fgi.py`](fetch_fgi.py) - 暗号通貨市場の恐怖・強欲指数を取得します
-- [`fetch_cc_balance.py`](fetch_cc_balance.py) - Coincheckアカウントの残高を確認します
-- [`place_market_buy_order.py`](place_market_buy_order.py) - 成行買い注文を出します
-- [`main.py`](main.py) - 恐怖・強欲指数に基づいて自動的に取引を行うメインプログラムです
+- 恐怖強欲指数：alternative.me の公開API（`https://api.alternative.me/fng/`）
+- BTC価格：Coincheck の公開API（`https://coincheck.com/api/ticker`）。取得できないときは CoinGecko の公開API
+- どちらもAPIキーは不要です。
+
+## 旧版（初版）の自動売買Botについて
+
+`main.py`、`place_market_buy_order.py`、`fetch_cc_balance.py`、`fetch_fgi.py`、`bybit.py` は初版で紹介した、取引所APIキーを使って自動売買するプログラムです。**参考用として残しており、動作は保証しません。** 実際の資金では使わないでください。
+
+## 注意事項
+
+本プログラムは教育目的のサンプルです。投資を推奨するものではありません。通知はあくまで目安で、売買の判断はご自身の責任で行ってください。暗号資産は価格変動が大きく、元本を失うリスクがあります。
