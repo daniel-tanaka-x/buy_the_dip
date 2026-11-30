@@ -23,7 +23,7 @@ FEAR_THRESHOLD = 10        # FGIがこの値以下なら「買い場のサイン
 HISTORY_DAYS = 7           # 何日分のFGIを見て、恐怖が何日続いているか数えるか
 SELL_HALF_MULTIPLE = 3.0   # 購入価格の3倍で「半分売却の目安」を通知
 SELL_FULL_MULTIPLE = 4.0   # 購入価格の4倍で「残りを売却する目安」を通知
-BUY_FILE = "my_buys.csv"   # 自分で買った記録（任意）。書き方はREADMEを参照
+BUY_FILE = "my_buys.csv"   # 購入記録。python3 notify.py --buy で自動的に書き込まれます
 
 # 通知先（どちらか一方、または両方を環境変数で設定）
 NTFY_TOPIC = os.getenv("NTFY_TOPIC", "")
@@ -151,7 +151,62 @@ def send_notification(title, body):
     return sent
 
 
+# === 購入記録（コマンドで追記・更新） ===
+def save_buys(buys, path=BUY_FILE):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "price", "status"])
+        for b in buys:
+            w.writerow([b["date"], int(b["price"]), b["status"]])
+
+
+def show_buys(buys):
+    if not buys:
+        print("購入記録はまだありません")
+        return
+    names = {"hold": "保有中", "half": "半分売却済み", "sold": "売却済み"}
+    for i, b in enumerate(buys, 1):
+        print(f"{i}: {b['date']}  {b['price']:,.0f}円  {names.get(b['status'], b['status'])}")
+
+
+def record_command(args):
+    """--buy [価格] / --half 番号 / --sold 番号 / --list"""
+    buys = load_buys()
+    cmd = args[0]
+    if cmd == "--list":
+        show_buys(buys)
+        return
+    if cmd == "--buy":
+        if len(args) > 1:
+            try:
+                price = float(args[1].replace(",", "").replace("円", ""))
+            except ValueError:
+                print("価格は数字で指定してください（例：python3 notify.py --buy 15000000）")
+                return
+        else:
+            price = fetch_btc_price_jpy()
+            print(f"現在のBTC価格 {price:,.0f}円 で記録します（実際に買った価格を記録したいときは python3 notify.py --buy 価格）")
+        buys.append({"date": datetime.now().strftime("%Y-%m-%d"), "price": price, "status": "hold"})
+        save_buys(buys)
+        print("購入を記録しました")
+        show_buys(buys)
+        return
+    if cmd in ("--half", "--sold"):
+        if len(args) < 2 or not args[1].isdigit() or not 1 <= int(args[1]) <= len(buys):
+            print("番号を指定してください。番号は python3 notify.py --list で確認できます")
+            show_buys(buys)
+            return
+        buys[int(args[1]) - 1]["status"] = cmd[2:]
+        save_buys(buys)
+        print("記録を更新しました")
+        show_buys(buys)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("--buy", "--half", "--sold", "--list"):
+        record_command(sys.argv[1:])
+        return
+
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"[{now}] 恐怖強欲指数チェック開始")
 
